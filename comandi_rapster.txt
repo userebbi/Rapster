@@ -1,0 +1,152 @@
+================================================================================
+                    COMANDI RAPSTER — CHEAT SHEET
+================================================================================
+
+Cluster: rocinante
+Directory: /mnt/nfs/DataStudents/ilaria.usai/Rapster270/Rapster
+Venv:      /mnt/nfs/DataStudents/ilaria.usai/Rapster270/.rapsterenv
+
+
+────────────────────────────────────────────────────────────────────────────────
+ 0.  ATTIVARE L'AMBIENTE
+────────────────────────────────────────────────────────────────────────────────
+
+source /mnt/nfs/DataStudents/ilaria.usai/Rapster270/.rapsterenv/bin/activate
+cd /mnt/nfs/DataStudents/ilaria.usai/Rapster270/Rapster
+
+
+────────────────────────────────────────────────────────────────────────────────
+ 1.  RICREARE IL VENV (se si rompe)
+────────────────────────────────────────────────────────────────────────────────
+
+deactivate
+python3 -m venv --clear /mnt/nfs/DataStudents/ilaria.usai/Rapster270/.rapsterenv
+source /mnt/nfs/DataStudents/ilaria.usai/Rapster270/.rapsterenv/bin/activate
+cd /mnt/nfs/DataStudents/ilaria.usai/Rapster270/Rapster
+pip install -e .
+
+
+────────────────────────────────────────────────────────────────────────────────
+ 2.  LANCIARE UNA GRIGLIA LHS (490 run = 70 sample × 7 k)
+────────────────────────────────────────────────────────────────────────────────
+
+Sostituisci:
+  SEED  = numero del lhs-seed (0, 1, 2, 3, ...)
+  DIR   = nome della cartella output (output_grid, output_grid_seed1, ...)
+
+nohup /mnt/nfs/DataStudents/ilaria.usai/Rapster270/.rapsterenv/bin/python3 \
+  -u rapster/run_grid_all.py \
+  --nbase 70 --ncpu 30 \
+  --lhs-seed SEED \
+  --outdir DIR \
+  --timeout 900 --yes \
+  > log_grid_seedSEED.txt 2>&1 &
+
+Convenzione nomi:
+  lhs-seed 0  →  --outdir .                  (output in ./output_grid/)
+  lhs-seed 1  →  --outdir output_grid_seed1  (output in output_grid_seed1/output_grid/)
+  lhs-seed 2  →  --outdir output_grid_seed2
+  lhs-seed 3  →  --outdir output_grid_seed3
+  ...
+
+
+────────────────────────────────────────────────────────────────────────────────
+ 3.  RESUME DI UNA GRIGLIA (dopo timeout)
+────────────────────────────────────────────────────────────────────────────────
+
+nohup /mnt/nfs/DataStudents/ilaria.usai/Rapster270/.rapsterenv/bin/python3 \
+  -u rapster/run_grid_all.py \
+  --nbase 70 --ncpu 30 \
+  --lhs-seed SEED \
+  --outdir DIR \
+  --resume --timeout 43200 --yes \
+  > log_grid_seedSEED_resume.txt 2>&1 &
+
+
+────────────────────────────────────────────────────────────────────────────────
+ 4.  METTERE IN CODA UNA GRIGLIA (delay di N ore)
+────────────────────────────────────────────────────────────────────────────────
+
+Sostituisci SECONDI = ore × 3600  (es. 2 ore = 7200)
+
+nohup bash -c 'sleep SECONDI && cd /mnt/nfs/DataStudents/ilaria.usai/Rapster270/Rapster && /mnt/nfs/DataStudents/ilaria.usai/Rapster270/.rapsterenv/bin/python3 -u rapster/run_grid_all.py --nbase 70 --ncpu 30 --lhs-seed SEED --outdir DIR --timeout 900 --yes' > log_grid_seedSEED.txt 2>&1 &
+
+
+────────────────────────────────────────────────────────────────────────────────
+ 5.  LANCIARE UN SINGOLO CLUSTER MW
+────────────────────────────────────────────────────────────────────────────────
+
+Parametri MW:  M=5.54e5, r_h=1.19, R=21800, Z=8.7e-4, z_form=3.126
+               N=945392, n_central=297340, pbf=0.10
+
+Sostituisci K = valore di k (es. 0.0, 1.0, -1.0, ...)
+            S = seed (12345, 12346, ...)
+
+nohup /mnt/nfs/DataStudents/ilaria.usai/Rapster270/.rapsterenv/bin/python3 \
+  -u -m rapster.run_cluster \
+  -Z 8.7e-4 -N 945392 -r 1.19 -n 297340 -R 21800 \
+  -z 3.126 -k K -pbf 0.10 -S S -tM 13800.0 \
+  -P 0 -Hi 0 -BOi 0 \
+  -RF output_mw/ \
+  -MF mergers_MW_kK -EF evolution_MW_kK \
+  > log_mw_kK_sS.txt 2>&1 &
+
+
+────────────────────────────────────────────────────────────────────────────────
+ 6.  CONTROLLARE LO STATO
+────────────────────────────────────────────────────────────────────────────────
+
+# Processi attivi
+jobs -l
+ps aux | grep run_grid_all
+ps aux | grep run_cluster
+
+# Ultimi log della griglia
+tail -20 log_grid_seedSEED.txt
+
+# Quante run hanno finito (cerca "END OF SIMULATION")
+grep -rl "END OF SIMULATION" DIR/output_grid/ | wc -l
+
+# Quante run totali esistono
+ls -d DIR/output_grid/k*/ | wc -l
+
+# Quante sono in timeout (non hanno END OF SIMULATION)
+find DIR/output_grid/ -name "log.txt" | while read f; do
+  grep -qL "END OF SIMULATION" "$f" && echo "$f"
+done
+
+# Progressione rapida: completate / totali
+echo "$(grep -rl 'END OF SIMULATION' DIR/output_grid/ | wc -l) / $(ls -d DIR/output_grid/k*/ 2>/dev/null | wc -l)"
+
+
+────────────────────────────────────────────────────────────────────────────────
+ 7.  CONTROLLARE I RISULTATI
+────────────────────────────────────────────────────────────────────────────────
+
+# Dimensione file merger e evolution aggregati
+ls -lh DIR/output_grid/all_mergers.txt DIR/output_grid/all_evolution.txt
+
+# Quanti merger totali
+wc -l DIR/output_grid/all_mergers.txt
+
+# Run che sono sopravvissute fino a z=0 (ultima riga con z~0)
+for f in DIR/output_grid/k*/evolution_*.txt; do
+  tail -1 "$f" | awk '{if($3 < 0.01) print FILENAME}'
+done
+
+
+────────────────────────────────────────────────────────────────────────────────
+ 8.  PLOT
+────────────────────────────────────────────────────────────────────────────────
+
+# Plot griglia (metti lo script nella dir giusta)
+python3 plot_grid_results.py --grid-dir DIR/output_grid/
+
+# Plot cluster MW
+python3 plot_mw_cluster.py
+
+# Plot 4-way comparison (spin × pbf)
+python3 plot_4way.py
+
+
+================================================================================
